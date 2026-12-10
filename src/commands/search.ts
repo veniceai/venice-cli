@@ -33,7 +33,7 @@ type SearchRequest =
 function toSearchRequest(flags: SearchFlags): SearchRequest {
   const results = parseIntegerOption(flags.results, '--results', { min: 1, max: 20 });
   if (flags.raw) {
-    return { mode: 'raw', limit: results, provider: flags.provider ?? 'brave' };
+    return { mode: 'raw', limit: results, provider: flags.provider ?? 'exa' };
   }
   if (flags.provider !== undefined) {
     throw new Error('--provider can only be used with --raw');
@@ -63,7 +63,7 @@ export function registerSearchCommand(program: Command): void {
       ])
     )
     .addOption(
-      new Option('--provider <provider>', 'Raw search provider (default: brave)').choices(SEARCH_PROVIDERS)
+      new Option('--provider <provider>', 'Raw search provider (default: exa)').choices(SEARCH_PROVIDERS)
     )
     .option('-f, --format <format>', 'Output format (pretty|json|markdown|raw)')
     .action(async (queryParts: string[], flags: SearchFlags) => {

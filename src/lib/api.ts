@@ -2614,7 +2614,7 @@ export type DedicatedWebSearchResponse = {
   results: WebSearchResult[];
 };
 
-export const SEARCH_PROVIDERS = ['brave', 'google', 'exa'] as const;
+export const SEARCH_PROVIDERS = ['exa', 'brave', 'google'] as const;
 export type SearchProvider = (typeof SEARCH_PROVIDERS)[number];
 
 // Web search without model inference
