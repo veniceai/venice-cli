@@ -23,10 +23,10 @@ test('search --raw sends each provider to the dedicated search API', async () =>
   }
 });
 
-test('search --raw defaults to brave and five results', async () => {
+test('search --raw defaults to exa and five results', async () => {
   const result = await runCli(['search', '--raw', '-f', 'json', 'q'], searchApi);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(sentBody(result.requests), { query: 'q', limit: 5, search_provider: 'brave' });
+  assert.deepEqual(sentBody(result.requests), { query: 'q', limit: 5, search_provider: 'exa' });
 });
 
 test('search without --raw sends its options to chat completions', async () => {
@@ -46,7 +46,7 @@ test('search without --raw sends its options to chat completions', async () => {
 test('search rejects flags that do not apply to the chosen mode before calling the API', async () => {
   const runs: Array<[string[], RegExp]> = [
     [['search', '--provider', 'exa', 'q'], /--provider can only be used with --raw/],
-    [['search', '--raw', '--provider', 'bing', 'q'], /Allowed choices are brave, google, exa/],
+    [['search', '--raw', '--provider', 'bing', 'q'], /Allowed choices are exa, brave, google/],
     [['search', '--raw', '-m', 'test-model', 'q'], /'--raw' cannot be used with option '-m, --model/],
     [['search', '--raw', '--citations', 'q'], /'--raw' cannot be used with option '--citations'/],
     [['search', '--raw', '--scrape', 'q'], /'--raw' cannot be used with option '--scrape'/],

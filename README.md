@@ -289,10 +289,10 @@ venice search --citations "Latest AI news"
 venice search --scrape "Company research on Anthropic"
 
 # Return structured results directly (no model inference)
-venice search --raw --provider brave -f json "Latest Venice API models"
+venice search --raw -f json "Latest Venice API models"
 
-# Pick the raw search provider: brave (default), google or exa
-venice search --raw --provider exa "Latest Venice API models"
+# Pick the raw search provider: exa (default), brave or google
+venice search --raw --provider brave "Latest Venice API models"
 ```
 
 `--provider` needs `--raw`. `--model`, `--citations` and `--scrape` configure AI synthesis, so they cannot be combined with `--raw`.
