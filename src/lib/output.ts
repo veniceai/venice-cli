@@ -425,7 +425,7 @@ export function formatTable(
 ): string {
   const c = getChalk();
   const lines: string[] = [];
-  const cell = (row: Record<string, unknown>, key: string) => terminalSafe(row[key] || '');
+  const cell = (row: Record<string, unknown>, key: string) => terminalSafe(row[key] ?? '');
 
   // Calculate column widths
   const widths = columns.map(col => {
