@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import * as http from 'http';
+import * as https from 'https';
 import * as path from 'path';
 import { Readable, Transform } from 'stream';
 import { pipeline } from 'stream/promises';
@@ -33,6 +35,8 @@ export const MAX_VIDEO_INPUT_AUDIO_BYTES = 15 * MB;
 export const MAX_REFERENCE_VIDEO_BYTES = 50 * MB;
 const DEFAULT_DOWNLOAD_TIMEOUT_MS = 120000;
 const DEFAULT_STREAM_INACTIVITY_TIMEOUT_MS = 120000;
+const MAX_DOWNLOAD_REDIRECTS = 5;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export async function readWithInactivityTimeout<T>(
   reader: ReadableStreamDefaultReader<T>,
@@ -523,16 +527,36 @@ export async function downloadToBuffer(
   const timeoutMs = options.timeoutMs ?? DEFAULT_DOWNLOAD_TIMEOUT_MS;
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  let response: http.IncomingMessage | undefined;
 
   try {
-    const response = await fetch(url, { signal: controller.signal });
-    if (!response.ok) {
-      throw new Error(`Download failed: ${response.status} ${response.statusText}`);
+    let target = parseAttachmentUrl(url);
+    for (let redirects = 0; ; redirects++) {
+      response = await getIdentityEncoded(target, controller.signal);
+      const location = response.headers.location;
+      if (!REDIRECT_STATUSES.has(response.statusCode ?? 0) || !location) break;
+      response.destroy();
+      if (redirects === MAX_DOWNLOAD_REDIRECTS) {
+        throw new Error(`Download failed: more than ${MAX_DOWNLOAD_REDIRECTS} redirects.`);
+      }
+      target = parseAttachmentUrl(location, target);
     }
 
-    const contentTypeHeader = response.headers.get('content-type');
+    const status = response.statusCode ?? 0;
+    if (status < 200 || status > 299) {
+      throw new Error(`Download failed: ${status} ${response.statusMessage ?? ''}`.trim());
+    }
+
+    // Accept-Encoding: identity asks for raw bytes; a server that compresses anyway would hand back
+    // bytes that are not the file, so refuse them rather than decompress.
+    const contentEncoding = response.headers['content-encoding']?.trim().toLowerCase();
+    if (contentEncoding && contentEncoding !== 'identity') {
+      throw new Error(`Download failed: the server sent ${contentEncoding}-encoded content.`);
+    }
+
+    const contentTypeHeader = response.headers['content-type'];
     const contentType = contentTypeHeader?.split(';')[0].trim().toLowerCase() || 'application/octet-stream';
-    const contentLength = parseContentLength(response.headers.get('content-length'));
+    const contentLength = parseContentLength(response.headers['content-length'] ?? null);
     if (contentLength !== null && contentLength > options.maxBytes) {
       throw new Error(
         `Refusing to download ${formatBytes(contentLength)}. ` +
@@ -540,15 +564,9 @@ export async function downloadToBuffer(
       );
     }
 
-    if (!response.body) {
-      throw new Error('Download response has no body.');
-    }
-
     const chunks: Buffer[] = [];
     let bytesWritten = 0;
-    for await (const chunk of Readable.fromWeb(
-      response.body as unknown as globalThis.ReadableStream<Uint8Array>
-    )) {
+    for await (const chunk of response) {
       const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       bytesWritten += buffer.length;
       if (bytesWritten > options.maxBytes) {
@@ -562,11 +580,39 @@ export async function downloadToBuffer(
 
     return { buffer: Buffer.concat(chunks), contentType };
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
+    if (controller.signal.aborted) {
       throw new Error(`Download timed out after ${Math.ceil(timeoutMs / 1000)} seconds.`);
     }
     throw error;
   } finally {
     clearTimeout(timeoutId);
+    response?.destroy();
   }
+}
+
+function parseAttachmentUrl(value: string, base?: URL): URL {
+  let url: URL;
+  try {
+    url = new URL(value, base);
+  } catch {
+    throw new Error('Download failed: the download URL is not valid.');
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`Download failed: unsupported URL protocol ${url.protocol}`);
+  }
+  return url;
+}
+
+// node:http hands back the bytes as sent, unlike fetch, which decompresses gzip, deflate, and br
+// bodies in node:zlib before the size limit sees them.
+function getIdentityEncoded(url: URL, signal: AbortSignal): Promise<http.IncomingMessage> {
+  const client = url.protocol === 'https:' ? https : http;
+  return new Promise((resolve, reject) => {
+    const request = client.get(url, {
+      agent: false,
+      signal,
+      headers: { 'Accept-Encoding': 'identity' },
+    }, resolve);
+    request.on('error', reject);
+  });
 }
