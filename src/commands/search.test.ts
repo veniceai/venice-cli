@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { runCli, type RecordedRequest } from '../lib/test-cli.js';
+import { reply, runCli, type RecordedRequest } from '../lib/test-cli.js';
 
 function searchApi({ method, path }: RecordedRequest): unknown {
   if (method !== 'POST') return undefined;
@@ -58,4 +58,38 @@ test('search rejects flags that do not apply to the chosen mode before calling t
     assert.match(result.stderr, expected, args.join(' '));
     assert.equal(result.requests.length, 0, args.join(' '));
   }
+});
+
+const AUTH_FAILED = 'Authentication failed. Please check your API key.\nUpdate with: venice config set api_key';
+const unauthorized = () => reply(401, { error: { message: 'bad key' } });
+
+test('search errors follow output_format json from the config when -f is not given', async () => {
+  const config = { output_format: 'json' };
+
+  for (const args of [['search', 'q'], ['search', '--raw', 'q']]) {
+    const refused = await runCli(args, unauthorized, { config });
+    assert.equal(refused.status, 1, args.join(' '));
+    assert.equal(refused.stdout, '', args.join(' '));
+    assert.deepEqual(JSON.parse(refused.stderr), { error: { message: AUTH_FAILED, status: 401 } }, args.join(' '));
+  }
+
+  const invalid = await runCli(['search', '--results', '0', 'q'], searchApi, { config });
+  assert.equal(invalid.status, 1);
+  assert.equal(invalid.stdout, '');
+  assert.match(JSON.parse(invalid.stderr).error.message, /^--results must be an integer/);
+  assert.equal(invalid.requests.length, 0);
+});
+
+test('search errors keep their format when -f is given, whatever the config says', async () => {
+  const explicit = await runCli(['search', '-f', 'pretty', 'q'], unauthorized, { config: { output_format: 'json' } });
+  assert.equal(explicit.status, 1);
+  assert.equal(explicit.stderr, `Error: ${AUTH_FAILED}\n`);
+
+  const json = await runCli(['search', '-f', 'json', 'q'], unauthorized, { config: { output_format: 'pretty' } });
+  assert.equal(json.status, 1);
+  assert.deepEqual(JSON.parse(json.stderr), { error: { message: AUTH_FAILED, status: 401 } });
+
+  const unset = await runCli(['search', 'q'], unauthorized);
+  assert.equal(unset.status, 1);
+  assert.equal(unset.stderr, `Error: ${AUTH_FAILED}\n`);
 });
