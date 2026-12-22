@@ -69,9 +69,10 @@ export function registerSearchCommand(program: Command): void {
     .action(async (queryParts: string[], flags: SearchFlags) => {
       const query = queryParts.join(' ');
       const c = getChalk();
+      let format: OutputFormat | undefined;
 
       try {
-        const format = detectOutputFormat(flags.format);
+        format = detectOutputFormat(flags.format);
         const request = toSearchRequest(flags);
 
         if (request.mode === 'raw') {
@@ -113,7 +114,7 @@ export function registerSearchCommand(program: Command): void {
           }
         }
       } catch (error) {
-        reportError(error, flags.format === 'json' ? 'json' : undefined);
+        reportError(error, format);
         process.exit(1);
       }
     });
