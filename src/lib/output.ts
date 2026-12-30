@@ -99,9 +99,6 @@ export function formatOutput(
       return formatJson(content, 0);
     
     case 'markdown':
-      // Just return as-is, assuming content is markdown
-      return terminalSafe(content);
-    
     case 'pretty':
     default:
       if (typeof content === 'string') {
@@ -109,7 +106,7 @@ export function formatOutput(
       }
       if (Array.isArray(content)) {
         return content.map((item, i) => {
-          if (typeof item === 'object') {
+          if (typeof item === 'object' && item !== null) {
             return formatObject(item, c);
           }
           return `  ${c.dim(`${i + 1}.`)} ${terminalSafe(item)}`;

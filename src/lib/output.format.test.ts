@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import type { OutputFormat } from '../types/index.js';
-import { detectOutputFormat } from './output.js';
+import { detectOutputFormat, formatOutput } from './output.js';
 
 const cliPath = fileURLToPath(new URL('../index.js', import.meta.url));
 const KEY_ID = 'e28e82dc-9df2-4b47-b726-d0a222ef2ab5';
@@ -58,6 +58,15 @@ async function runCli(args: (homeDir: string) => string[]): Promise<CliResult & 
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 }
+
+test('markdown preserves text and formats structured lists with null entries', () => {
+  assert.equal(formatOutput('**Usage**', 'markdown'), '**Usage**');
+  const rows = [{ tokens: 42 }, null];
+  const output = formatOutput(rows, 'markdown');
+  assert.match(output, /42/);
+  assert.match(output, /null/);
+  assert.equal(output, formatOutput(rows, 'pretty'));
+});
 
 test('detectOutputFormat accepts the documented formats', () => {
   for (const format of ['pretty', 'json', 'markdown', 'raw'] as const) {

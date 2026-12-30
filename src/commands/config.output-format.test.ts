@@ -47,6 +47,28 @@ test('output_format from the config is the default format, piped or not, and -f 
   assert.equal(handEdited.stdout, NO_USAGE);
 });
 
+test('billing analytics falls back to pretty output for explicit and configured markdown', async () => {
+  const analytics = { data: [{ date: '2026-10-01', tokens: 42 }], totals: { tokens: 42 } };
+  const api: FakeApi = () => analytics;
+  const args = ['billing', 'analytics', '--lookback', '1d'];
+  const config = { output_format: 'markdown' };
+
+  const pretty = await runCli([...args, '-f', 'pretty'], api);
+  assert.equal(pretty.status, 0, pretty.stderr);
+  assert.match(pretty.stdout, /"tokens": 42/);
+
+  const explicit = await runCli([...args, '-f', 'markdown'], api);
+  const configured = await runCli(args, api, { config });
+  for (const result of [explicit, configured]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.stdout, pretty.stdout);
+  }
+
+  const json = await runCli([...args, '-f', 'json'], api, { config });
+  assert.equal(json.status, 0, json.stderr);
+  assert.deepEqual(JSON.parse(json.stdout), analytics);
+});
+
 test('errors and warnings printed outside a command follow output_format json from the config', { timeout: 20_000 }, async () => {
   const config = { output_format: 'json' };
 
